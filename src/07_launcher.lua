@@ -27,7 +27,7 @@ function Launcher:ShowMenu ()
 	}
 	items[#items + 1] = { Separator = true }
 
-	for _, name in ipairs ({ "Explorer", "Properties", "Output", "Notepad" }) do
+	for _, name in ipairs ({ "Explorer", "Properties", "Output", "RemoteSpy", "Notepad" }) do
 		local window = Dex.Windows[name]
 		items[#items + 1] = {
 			Text = name,

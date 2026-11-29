@@ -184,6 +184,24 @@ Dex.Theme = {
 		CommandText = hex ("e1e1e1"),
 		ScrollBar = hex ("565656"),
 	},
+	RemoteSpy = {
+		Background = hex ("2e2e2e"),
+		TitleBar = hex ("2e2e2e"),
+		TitleText = hex ("b3b3b3"),
+		Border = hex ("1b1b1b"),
+		Toolbar = hex ("3b3b3b"),
+		Control = hex ("3b3b3b"),
+		ControlHover = hex ("474747"),
+		FilterBackground = hex ("252525"),
+		FilterBorder = hex ("1a1a1a"),
+		Text = hex ("cccccc"),
+		Timestamp = hex ("aaaaaa"),
+		Incoming = hex ("2f9bff"),
+		Outgoing = hex ("a56bff"),
+		Blocked = hex ("ff5470"),
+		Selection = hex ("3d3d3d"),
+		ScrollBar = hex ("565656"),
+	},
 	Menu = {
 		Background = hex ("2b2b2b"),
 		Border = hex ("4a4a4a"),
@@ -241,6 +259,9 @@ local function themed (o)
 	local warning = o.warning or d.Output.Warning
 	local info = o.info or d.Output.Info
 	local success = o.success or d.Output.Success
+	local incoming = o.incoming or info
+	local outgoing = o.outgoing or accentSoft
+	local blocked = o.blocked or error
 
 	return preset ({
 		Common = {
@@ -320,6 +341,24 @@ local function themed (o)
 			CommandText = text,
 			ScrollBar = scroll,
 		},
+		RemoteSpy = {
+			Background = bg,
+			TitleBar = surface,
+			TitleText = text,
+			Border = border,
+			Toolbar = surface,
+			Control = surface,
+			ControlHover = hover,
+			FilterBackground = input,
+			FilterBorder = border,
+			Text = text,
+			Timestamp = muted,
+			Incoming = incoming,
+			Outgoing = outgoing,
+			Blocked = blocked,
+			Selection = selection,
+			ScrollBar = scroll,
+		},
 		Menu = {
 			Background = surface,
 			Border = border,
@@ -371,6 +410,24 @@ Dex.ThemePresets = {
 				Control = hex ("243140"),
 				ControlBorder = hex ("3b5268"),
 				ControlHover = hex ("31465c"),
+			},
+			RemoteSpy = {
+				Background = hex ("1d2733"),
+				TitleBar = hex ("243140"),
+				TitleText = hex ("e6f6ff"),
+				Border = hex ("101923"),
+				Toolbar = hex ("243140"),
+				Control = hex ("243140"),
+				ControlHover = hex ("31465c"),
+				FilterBackground = hex ("1a2530"),
+				FilterBorder = hex ("2d4356"),
+				Text = hex ("e6f6ff"),
+				Timestamp = hex ("9fb4c8"),
+				Incoming = hex ("5cc8ff"),
+				Outgoing = hex ("9b8cff"),
+				Blocked = hex ("ff7b7b"),
+				Selection = hex ("263a52"),
+				ScrollBar = hex ("3b5268"),
 			},
 			Menu = {
 				Background = hex ("1d2733"),
@@ -451,6 +508,24 @@ Dex.ThemePresets = {
 				Selection = hex ("dce6f5"),
 				CommandBackground = hex ("ffffff"),
 				CommandText = hex ("222222"),
+				ScrollBar = hex ("aaaaaa"),
+			},
+			RemoteSpy = {
+				Background = hex ("ffffff"),
+				TitleBar = hex ("eeeeee"),
+				TitleText = hex ("333333"),
+				Border = hex ("cccccc"),
+				Toolbar = hex ("eeeeee"),
+				Control = hex ("ffffff"),
+				ControlHover = hex ("e4e4e4"),
+				FilterBackground = hex ("ffffff"),
+				FilterBorder = hex ("cccccc"),
+				Text = hex ("222222"),
+				Timestamp = hex ("888888"),
+				Incoming = hex ("0b6bcb"),
+				Outgoing = hex ("7d3cc7"),
+				Blocked = hex ("d12445"),
+				Selection = hex ("dce6f5"),
 				ScrollBar = hex ("aaaaaa"),
 			},
 			Menu = {
@@ -541,6 +616,24 @@ Dex.ThemePresets = {
 				CommandText = hex ("f0f0f0"),
 				ScrollBar = hex ("444444"),
 			},
+			RemoteSpy = {
+				Background = hex ("000000"),
+				TitleBar = hex ("0a0a0a"),
+				TitleText = hex ("f0f0f0"),
+				Border = hex ("222222"),
+				Toolbar = hex ("0a0a0a"),
+				Control = hex ("0a0a0a"),
+				ControlHover = hex ("141414"),
+				FilterBackground = hex ("0a0a0a"),
+				FilterBorder = hex ("333333"),
+				Text = hex ("f0f0f0"),
+				Timestamp = hex ("707070"),
+				Incoming = hex ("3ba7ff"),
+				Outgoing = hex ("c084fc"),
+				Blocked = hex ("ff3b6b"),
+				Selection = hex ("1e293b"),
+				ScrollBar = hex ("444444"),
+			},
 			Menu = {
 				Background = hex ("0a0a0a"),
 				Border = hex ("333333"),
@@ -575,6 +668,9 @@ Dex.ThemePresets = {
 			warning = hex ("d29922"),
 			info = hex ("58a6ff"),
 			success = hex ("3fb950"),
+			incoming = hex ("79c0ff"),
+			outgoing = hex ("bc8cff"),
+			blocked = hex ("ff7b72"),
 		})
 	end,
 	["GitHub Light"] = function ()
@@ -598,6 +694,9 @@ Dex.ThemePresets = {
 			warning = hex ("9a6700"),
 			info = hex ("0969da"),
 			success = hex ("1a7f37"),
+			incoming = hex ("0550ae"),
+			outgoing = hex ("6639ba"),
+			blocked = hex ("d12445"),
 		})
 	end,
 }
@@ -1452,6 +1551,12 @@ function Dex:Destroy ()
 		pcall (function ()
 			self.Output:UninstallLogHistoryHooks ()
 		end)
+	end
+	if self.RemoteSpy and self.RemoteSpy.UninstallHooks then
+		pcall (function ()
+			self.RemoteSpy:UninstallHooks ()
+		end)
+		getgenv ().DexRemoteSpy = nil
 	end
 	if self.Explorer and self.Explorer.DisconnectRowConnections then
 		pcall (function ()

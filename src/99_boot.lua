@@ -97,7 +97,6 @@ Dex._ApplyingSavedLayout = false
 
 Dex.Windows.Explorer:Show ()
 Dex.Windows.Properties:Show ()
-Dex.Windows.Output:Show ()
 Dex.Windows.Explorer:Focus ()
 Dex.Launcher:Create ()
 
@@ -114,4 +113,4 @@ if cfg.ConsoleDetection then task.spawn (function ()
 	end)
 end) end
 
-Dex.Output:AddLocal ("[Dex] Studio Edition " .. Dex.Version .. " loaded — Explorer, Properties, Output", "success")
+Dex.Output:AddLocal ("[Dex] Studio Edition " .. Dex.Version .. " loaded — Explorer, Properties, Output, RemoteSpy", "success")

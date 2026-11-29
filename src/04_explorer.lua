@@ -1187,6 +1187,7 @@ end
 local function isOwnGui (instance)
 	local screen = Dex.ScreenGui
 	if not screen then return false end
+	if instance == screen then return true end
 	local ok, result = pcall (function ()
 		return instance:IsDescendantOf (screen)
 	end)
@@ -2226,7 +2227,7 @@ function Explorer:RunSearch (query, selectFirst)
 					return
 				end
 				local skip = parent == game and hiddenServices[child.Name]
-				if not skip and child ~= Dex.ScreenGui and isOwnGui (child) then skip = true end
+				if not skip and isOwnGui (child) then skip = true end
 				if not skip then
 					processed = processed + 1
 					local matched = false
@@ -2259,7 +2260,7 @@ function Explorer:RunSearch (query, selectFirst)
 						end
 					end
 					if processed % 220 == 0 then task.wait () end
-					if child ~= Dex.ScreenGui and #matches < 2000 then walk (child) end
+					if #matches < 2000 then walk (child) end
 				end
 				if token ~= Explorer.Search.Token then
 					cancelled = true
