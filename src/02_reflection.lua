@@ -97,10 +97,15 @@ local FallbackCategoryOrder = buildCategoryOrder ({
 local CategoryOrder = FallbackCategoryOrder
 
 local function hasFetchFunction ()
-	local ok, gameHttpGet = pcall (function ()
-		return game.HttpGet
-	end)
-	if ok and typeof (gameHttpGet) == "function" then return true end
+	local targets = { game }
+	if Dex.game and Dex.game ~= game then targets[#targets + 1] = Dex.game end
+
+	for _, target in ipairs (targets) do
+		local ok, gameHttpGet = pcall (function ()
+			return target.HttpGet
+		end)
+		if ok and typeof (gameHttpGet) == "function" then return true end
+	end
 
 	local request = nil
 	if type (syn) == "table" then request = syn.request or syn.HttpRequest end
@@ -111,15 +116,23 @@ end
 local function httpGet (url)
 	Reflect.FetchUnavailable = not hasFetchFunction ()
 
-	local ok, body = pcall (function ()
-		return game:HttpGet (url, true)
-	end)
-	if ok and type (body) == "string" and #body > 32 then return body end
+	local targets = { game }
+	if Dex.game and Dex.game ~= game then targets[#targets + 1] = Dex.game end
+
+	for _, target in ipairs (targets) do
+		for _, extraArg in ipairs ({ false, true }) do
+			local ok, body = pcall (function ()
+				if extraArg then return target:HttpGet (url, true) end
+				return target:HttpGet (url)
+			end)
+			if ok and type (body) == "string" and #body > 32 then return body end
+		end
+	end
 
 	local request = nil
 	if type (syn) == "table" then request = syn.request or syn.HttpRequest end
 	request = request or rawget (_G, "http_request") or rawget (_G, "request")
-	if request then
+	if type (request) == "function" then
 		local requestOk, response = pcall (request, {
 			Url = url,
 			Method = "GET",
@@ -131,32 +144,72 @@ local function httpGet (url)
 end
 
 local function decodeJson (body)
+	local httpService = Dex.Services and Dex.Services.HttpService
+	if not httpService then return nil end
 	local ok, decoded = pcall (function ()
-		return HttpService:JSONDecode (body)
+		return httpService:JSONDecode (body)
 	end)
 	return ok and decoded or nil
 end
 
-local function getVersionUpload ()
-	local ok, version = false, nil
-	if Dex.HasCoreAccess then
-		ok, version = pcall (function ()
-			return Version ()
-		end)
-	end
-	if ok and type (version) == "string" then
-		local match = version:match ("(version%-[%w%.]+)")
-		if match then return match end
-	end
-
-	local body = httpGet ("https://clientsettings.roblox.com/v2/client-version/WindowsPlayer/channel/LIVE")
-	if body then
-		local json = decodeJson (body)
-		if json and type (json.clientVersionUpload) == "string" then return json.clientVersionUpload end
-	end
-
-	return nil
+local function matchVersion (value)
+	if type (value) ~= "string" then return nil end
+	return value:match ("(version%-[%w]+)")
 end
+
+local function fetchVersionFrom (url)
+	local body = httpGet (url)
+	if not body then return nil end
+
+	local json = decodeJson (body)
+	if type (json) == "table" then
+		local version = matchVersion (json.clientVersionUpload) or matchVersion (json.version)
+		if version then return version end
+	end
+
+	return matchVersion (body)
+end
+
+local function getVersionUploads ()
+	local versions, seen = {}, {}
+	local function add (version)
+		version = matchVersion (version)
+		if version and not seen[version] then
+			seen[version] = true
+			versions[#versions + 1] = version
+		end
+	end
+
+	if Dex.HasCoreAccess then
+		local ok, version = pcall (Version)
+		if ok then add (version) end
+	end
+
+	-- Dex++ resolves the LIVE Studio deployment; Player deployments are a fallback.
+	add (fetchVersionFrom ("https://clientsettings.roblox.com/v2/client-version/WindowsStudio64/channel/LIVE"))
+	add (fetchVersionFrom ("https://clientsettings.roblox.com/v2/client-version/WindowsPlayer/channel/LIVE"))
+	add (fetchVersionFrom ("https://clientsettings.roblox.com/v2/client-version/WindowsStudio64"))
+	add (fetchVersionFrom ("https://clientsettings.roblox.com/v2/client-version/WindowsPlayer"))
+
+	return versions
+end
+
+local ApiDumpUrlBuilders = {
+	function (version)
+		return "http://setup.roblox.com/" .. version .. "-API-Dump.json"
+	end,
+	function (version)
+		return "https://setup.rbxcdn.com/" .. version .. "-API-Dump.json"
+	end,
+	function (version)
+		return "https://setup.roblox.com/" .. version .. "-API-Dump.json"
+	end,
+}
+
+local FallbackApiDumpUrls = {
+	"https://raw.githubusercontent.com/MaximumADHD/Roblox-Client-Tracker/roblox/API-Dump.json",
+	"https://raw.githubusercontent.com/MaximumADHD/Roblox-Client-Tracker/roblox/Mini-API-Dump.json",
+}
 
 local function parseApi (raw)
 	local api = decodeJson (raw)
@@ -289,24 +342,40 @@ function Reflect:Load (callback)
 		return true
 	end
 
-	local versionUpload = getVersionUpload ()
-	local raw = nil
+	local parsed = nil
 	local source = nil
+	local tried = {}
 
-	if versionUpload then
-		raw = httpGet ("https://setup.rbxcdn.com/" .. versionUpload .. "-API-Dump.json")
-		source = "Roblox API"
-		if not raw then raw = httpGet ("http://setup.roblox.com/" .. versionUpload .. "-API-Dump.json") end
+	local function tryApiDump (label, url)
+		if tried[url] then return false end
+		tried[url] = true
+
+		local raw = httpGet (url)
+		if not raw then return false end
+
+		local ok, result = pcall (parseApi, raw)
+		if ok and type (result) == "table" and type (result.Classes) == "table" and next (result.Classes) then
+			parsed = result
+			source = label
+			return true
+		end
+		return false
 	end
 
-	if not raw then
-		raw = httpGet ("https://raw.githubusercontent.com/MaximumADHD/Roblox-Client-Tracker/roblox/API-Dump.json")
-		source = "Client Tracker"
+	for _, versionUpload in ipairs (getVersionUploads ()) do
+		for _, buildUrl in ipairs (ApiDumpUrlBuilders) do
+			if tryApiDump ("Roblox API", buildUrl (versionUpload)) then break end
+		end
+		if parsed then break end
 	end
 
-	local parseOk, parsed = false, nil
-	if raw then parseOk, parsed = pcall (parseApi, raw) end
-	if parseOk and type (parsed) == "table" and type (parsed.Classes) == "table" and next (parsed.Classes) then
+	if not parsed then
+		for _, url in ipairs (FallbackApiDumpUrls) do
+			if tryApiDump ("Client Tracker", url) then break end
+		end
+	end
+
+	if parsed then
 		self.Classes = parsed.Classes
 		self.Enums = parsed.Enums
 		CategoryOrder = parsed.CategoryOrder or FallbackCategoryOrder
